@@ -2,6 +2,19 @@ const DATA_URL_REGEX =
   /^data:([a-z]+\/[a-z0-9-+.]+(;[a-z0-9-.!#$%*+.{}|~`]+=[a-z0-9-.!#$%*+.{}()_|~`]+)*)?(;base64)?,([a-z0-9!$&',()*+;=\-._~:@/?%\s<>]*?)$/i;
 
 /**
+ * Decode `%XX` escapes in a data URL payload.
+ *
+ * Each escape is one byte (RFC 2397): `%FF` becomes U+00FF so it can be read back
+ * as the byte 0xff. Invalid escapes are left unchanged.
+ *
+ */
+function percentDecode(input: string) {
+  return input.replace(/%([0-9a-f]{2})/gi, (_match: string, hex: string) => {
+    return String.fromCharCode(Number.parseInt(hex, 16));
+  });
+}
+
+/**
  * Determine if a given data URL is valid or not.
  *
  * @see {@link https://developer.mozilla.org/en-US/docs/data_URIs}
@@ -60,9 +73,11 @@ function parse(str: string) {
   parsed.data = parts[parts.length - 1] || '';
 
   parsed.toBuffer = () => {
-    const encoding = parsed.base64 ? 'base64' : 'utf8';
+    const decoded = percentDecode(parsed.data);
 
-    return Buffer.from(parsed.data, encoding);
+    // Non-base64 payloads are the percent-decoded bytes. Latin-1 keeps `%FF` as
+    // 0xff; UTF-8 would encode that character as 0xc3 0xbf.
+    return Buffer.from(decoded, parsed.base64 ? 'base64' : 'latin1');
   };
 
   return parsed;

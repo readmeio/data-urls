@@ -133,25 +133,58 @@ describe('parse', () => {
     });
   });
 
-  it('export buffer from parsed data with base64', () => {
+  it('percent-decodes the payload before base64-decoding it', () => {
     const parsed = parse('data:text/plain;base64,SGVsbG8sIFdvcmxkIQ%3D%3D') as DataURL;
-    const buffer = Buffer.from(parsed.data, 'base64');
-    const parsedBuffer = parsed.toBuffer();
-    expect(buffer.equals(parsedBuffer)).toBe(true);
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('Hello, World!'));
   });
 
-  it('export buffer from parsed data with utf-8', () => {
+  it('percent-decodes escaped base64 alphabet characters', () => {
+    const parsed = parse('data:application/vnd.ms-excel;base64,PGh0bWw%2BPC9odG1sPg%3D%3D') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('<html></html>'));
+  });
+
+  it('base64-decodes payloads that contain no escapes', () => {
+    const parsed = parse('data:text/plain;base64,SGVsbG8sIFdvcmxkIQ==') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('Hello, World!'));
+  });
+
+  it('percent-decodes a non-base64 payload into bytes', () => {
     const parsed = parse('data:text/html,%3Ch1%3EHello%2C%20World!%3C%2Fh1%3E') as DataURL;
-    const buffer = Buffer.from(parsed.data, 'utf8');
-    const parsedBuffer = parsed.toBuffer();
-    expect(buffer.equals(parsedBuffer)).toBe(true);
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('<h1>Hello, World!</h1>'));
+  });
+
+  it('decodes %FF as the byte 0xff', () => {
+    const parsed = parse('data:,%FF') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from([0xff]));
+  });
+
+  it('accepts lowercase hex digits in percent-escapes', () => {
+    const parsed = parse('data:,%ff') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from([0xff]));
+  });
+
+  it('leaves invalid percent-escapes in place', () => {
+    const parsed = parse('data:,%ZZ%2%') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('%ZZ%2%'));
+  });
+
+  it('does not treat + as a space', () => {
+    const parsed = parse('data:,a+b') as DataURL;
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.from('a+b'));
   });
 
   it('export buffer from parsed data with empty data', () => {
     const parsed = parse('data:,') as DataURL;
-    const buffer = Buffer.from(parsed.data, 'utf8');
-    const parsedBuffer = parsed.toBuffer();
-    expect(buffer.equals(parsedBuffer)).toBe(true);
+
+    expect(parsed.toBuffer()).toStrictEqual(Buffer.alloc(0));
   });
 });
 
